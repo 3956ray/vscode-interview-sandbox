@@ -1,0 +1,47 @@
+{
+  "foundry": {
+    "url": "https://github.com/foundry-rs/foundry/releases/download/v1.10.1/foundry_v1.10.1_linux_amd64.tar.gz",
+    "sha256": "577ba5548f74748c7e75bd324a98084b8812b1a34001b5c9527c832975ad06bc",
+    "size": 131411237
+  },
+  "sui": {
+    "url": "https://github.com/MystenLabs/sui/releases/download/mainnet-v1.85.2/sui-mainnet-v1.85.2-ubuntu-x86_64.tgz",
+    "sha256": "674cd6c45b025242be13d70dc97e13924f1ac161ea1e5be048d28f02994c046f",
+    "size": 1146261675
+  },
+  "aptos": {
+    "url": "https://github.com/aptos-labs/aptos-core/releases/download/aptos-cli-v9.6.0/aptos-cli-9.6.0-Ubuntu-24.04-x86_64.zip",
+    "sha256": "be21e3f47588560fb309aea1362f93ce2b12c5e88be3d074822a9a7c816a2546",
+    "size": 47310829
+  },
+  "solana": {
+    "url": "https://github.com/anza-xyz/agave/releases/download/v3.1.10/solana-release-x86_64-unknown-linux-gnu.tar.bz2",
+    "sha256": "a7205ff29bcf0f7199740225ecae2b85a28ea9668892d5ec21bd9749882984a1",
+    "size": 215216606
+  },
+  "anchor": {
+    "url": "https://github.com/otter-sec/anchor/releases/download/v1.1.2/anchor-1.1.2-x86_64-unknown-linux-gnu",
+    "sha256": "fdea9979629e9416e5f5e5622ff6c11b8c691d1e559581ece368e903c0c980c1",
+    "size": 21765136
+  },
+  "sbf": {
+    "url": "https://github.com/anza-xyz/platform-tools/releases/download/v1.52/platform-tools-linux-x86_64.tar.bz2",
+    "sha256": "8b3861e93daf085ec12b65c4fac374d9bec4587a3de16871da6b08ab0c1d907e",
+    "size": 519270959
+  },
+  "solc": {
+    "url": "https://github.com/argotorg/solidity/releases/download/v0.8.39/solc-static-linux",
+    "sha256": "b8b0642d46838575d3177628b685564b52f51f2aee546cb4dce781951d23c666",
+    "size": 15843152
+  },
+  "osv": {
+    "url": "https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64",
+    "sha256": "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8",
+    "size": 58187936
+  },
+  "uv": {
+    "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-unknown-linux-gnu.tar.gz",
+    "sha256": "f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9",
+    "size": 17316400
+  }
+}

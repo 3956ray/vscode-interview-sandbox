@@ -1,0 +1,11 @@
+{
+  "name": "interview-scan",
+  "displayName": "Interview Sandbox Scan",
+  "publisher": "local-interview",
+  "version": "1.0.0",
+  "engines": {"vscode": "^1.85.0"},
+  "extensionKind": ["workspace"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "capabilities": {"untrustedWorkspaces": {"supported": true}}
+}

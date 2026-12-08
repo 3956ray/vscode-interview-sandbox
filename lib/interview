@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+case "${1:-status}" in
+status) if [ -f /reports/status.txt ]; then cat /reports/status.txt; else echo "等待首次扫描 · 在 /work 下 clone 仓库"; fi ;;
+*) echo "Usage: interview status" >&2; exit 2 ;;
+esac

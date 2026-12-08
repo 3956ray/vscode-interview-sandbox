@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+fetch() {
+    local name=$1
+    mapfile -t fields < <(python3 -c 'import json,sys; a=json.load(open("/opt/interview/releases.json"))[sys.argv[1]]; print(a["url"]); print(a["sha256"])' "$name")
+    curl -fLsS --retry 3 "${fields[0]}" -o /tmp/tool
+    echo "${fields[1]}  /tmp/tool" | sha256sum -c -
+}
+for name in "$@"; do
+    fetch "$name"
+    case "$name" in
+        foundry) tar xzf /tmp/tool -C /usr/local/bin forge cast anvil chisel ;;
+        solc|anchor|osv) install -m 755 /tmp/tool "/usr/local/bin/$name" ;;
+        uv) tar xzf /tmp/tool -C /usr/local/bin --strip-components=1 uv-x86_64-unknown-linux-gnu/uv ;;
+        solana) tar xjf /tmp/tool -C /opt ;;
+        sbf) mkdir -p /opt/platform-tools; tar xjf /tmp/tool -C /opt/platform-tools ;;
+        sui) tar xzf /tmp/tool --wildcards --no-anchored --to-stdout 'sui' > /usr/local/bin/sui; chmod 755 /usr/local/bin/sui ;;
+        aptos) unzip -p /tmp/tool aptos > /usr/local/bin/aptos; chmod 755 /usr/local/bin/aptos ;;
+    esac
+    rm /tmp/tool
+done

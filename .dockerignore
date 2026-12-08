@@ -1,0 +1,14 @@
+*
+!Dockerfile
+!lib/
+!lib/**
+!scanner/
+!scanner/**
+**/__pycache__
+!editor/
+!editor/**
+!tests/
+!tests/toolchains.sh
+!tests/managed-native.sh
+tests/clone-smoke.sh
+tests/test_scan.py

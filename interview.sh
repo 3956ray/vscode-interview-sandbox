@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname "$0")/lib/mac.sh"
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] && [ -n "$1" ] || fail "用法：./interview.sh 公司名 [Git地址]"
+company=$1
+url=${2:-}
+case "$url" in ''|https://*|git@*:*|ssh://*) ;; *) fail "请提供 HTTPS 或 SSH Git 地址。" ;; esac
+select_engine || fail "本地运行时未就绪，请先运行 ./setup.sh"
+locate_code || fail "请先运行 ./setup.sh 安装 VS Code。"
+for image in "$DEV" "$SCAN"; do docker image inspect "$image" >/dev/null 2>&1 || fail "请先运行 ./setup.sh"; done
+id=$(printf '%s' "$company" | shasum -a 256 | cut -c1-20)
+name="interview-$id"
+common=(--platform linux/amd64 --cap-drop ALL --security-opt no-new-privileges --pids-limit 1024 --label "interview.company.id=$id")
+ensure_container() {
+    local instance=$1
+    shift
+    if ! docker container inspect "$instance" >/dev/null 2>&1; then
+        docker create --name "$instance" "${common[@]}" "$@" >/dev/null || docker container inspect "$instance" >/dev/null
+    fi
+    [ "$(docker inspect -f '{{index .Config.Labels "interview.company.id"}}' "$instance")" = "$id" ] || fail "容器名称已被占用：$instance"
+    docker start "$instance" >/dev/null
+}
+# Seed the empty work volume from the development image (/work belongs to dev).
+# The report volume must similarly be initialized by the scanner image first.
+docker run --rm --platform linux/amd64 --network none --cap-drop ALL -v "$name-reports:/reports" "$SCAN" true
+ensure_container "$name" --init --mount "type=volume,src=$name-work,dst=/work" \
+    --mount "type=volume,src=$name-reports,dst=/reports,readonly" "$DEV"
+ensure_container "$name-packages" --init --restart unless-stopped --network none --read-only --memory 1g --cpus 1 \
+    --tmpfs /tmp:rw,nosuid,nodev,size=256m,mode=1777 -e HOME=/tmp -e GUARDDOG_MAX_UNCOMPRESSED_SIZE=100000000 \
+    -e GUARDDOG_MAX_FILE_COUNT=5000 -v "$name-inbox:/inbox:ro" -v "$name-answers:/answers" "$SCAN" python3 /opt/scanner/worker.py
+ensure_container "$name-scan" --init --restart unless-stopped --read-only --memory 2g --cpus 2 \
+    --tmpfs /tmp:rw,nosuid,nodev,size=384m,mode=1777 -e HOME=/tmp -e OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY=/db \
+    -e GUARDDOG_MAX_UNCOMPRESSED_SIZE=100000000 -e GUARDDOG_MAX_FILE_COUNT=5000 \
+    -v "$name-inbox:/inbox" -v "$name-answers:/answers" -v "$name-work:/work:ro" -v "$name-reports:/reports" -v interview-osv-v1:/db:ro "$SCAN"
+if [ -n "$url" ]; then
+    # Only pass the remote as one argument. Never run repository config on the Mac.
+    ttyargs=(-i); if [ -t 0 ] && [ -t 1 ]; then ttyargs+=(-t); fi
+    repo=${url%/}
+    repo=${repo##*/}
+    repo=${repo##*:}
+    repo=${repo%.git}
+    [[ "$repo" =~ ^[[:alnum:]_.-]+$ && "$repo" != "." && "$repo" != ".." ]] || fail "请在沙盒终端手动 clone 此地址。"
+    if docker exec "$name" test -d "/work/$repo"; then
+        existing=$(docker exec "$name" git -C "/work/$repo" config --local --get remote.origin.url) || fail "目标目录已存在。"
+        [ "$existing" = "$url" ] || fail "目标目录已有其他仓库。"
+    else
+        docker exec "${ttyargs[@]}" -w /work "$name" git clone -- "$url" "$repo" ||
+            echo "clone 未成功，仍将打开工作区。可在里面配置仓库凭据后重试。" >&2
+    fi
+fi
+echo "已打开公司环境 · $company · $DOCKER_CONTEXT · 容器可联网，宿主网络服务可能可达。"
+prepare_editor
+authority=$(printf '{"containerName":"/%s"}' "$name" | xxd -p | tr -d '\n')
+editor_cli --new-window --folder-uri "vscode-remote://attached-container+$authority/work"

@@ -30,7 +30,7 @@ git clone "面试仓库地址"
 
 ```sh
 ./setup.sh                        # 轻量版
-./setup.sh --with java,csharp,go   # 轻量版 + Java、C#、Go
+./setup.sh --with java,csharp,go  # 轻量版 + Java、C#、Go
 ./setup.sh --with anchor,foundry  # 轻量版 + Solana/Anchor、Rust、Foundry、Solidity
 ./setup.sh --all                  # 一键全装
 ```
@@ -41,9 +41,11 @@ git clone "面试仓库地址"
 
 ## 安全扫描看什么
 
-- **仓库脚本** — 静态检查安装钩子、VS Code 自动任务和容器初始化命令。例如，发现 `postinstall` 时，报告会指出文件和行号，方便你在安装前读一遍脚本。
-- **已知风险依赖** — OSV-Scanner 读取 npm、pnpm 或 Yarn 锁文件，用本地公告库核对包名和版本，标出已知漏洞或恶意包。
-- **可疑 npm 包的内容** — 对 npm v2/v3 锁文件中标有安装脚本或命中公告的公共包，扫描器校验下载包的 SHA-512，再交给断网容器里的 GuardDog 做静态分析。
+| 检查项            | 检查内容                                                                                                                          |
+| :---------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
+| 仓库脚本          | 静态检查安装钩子、VS Code 自动任务和容器初始化命令。例如，发现 `postinstall` 时，报告会指出文件和行号，方便你在安装前读一遍脚本。 |
+| 已知风险依赖      | OSV-Scanner 读取 npm、pnpm 或 Yarn 锁文件，用本地公告库核对包名和版本，标出已知漏洞或恶意包。                                     |
+| 可疑 npm 包的内容 | 对 npm v2/v3 锁文件中标有安装脚本或命中公告的公共包，扫描器校验下载包的 SHA-512，再交给断网容器里的 GuardDog 做静态分析。         |
 
 先看首行的已知恶意包匹配结果，再看「先看这些」的优先项。相同漏洞公告合并显示，并列出所有命中的版本与锁文件。GuardDog 的行为规则另列复核；联网、读文件等能力单独列出，只有能力提示时不会触发风险警告。真实的检查缺口仍会标出，仓库外没有对应清单的空 npm 锁文件单列为范围外。扫描只提醒，运行命令由你决定。
 
@@ -56,14 +58,14 @@ git clone "面试仓库地址"
 <details>
 <summary>查看实测版本和平台兼容性</summary>
 
-| 环境 | 已验证版本（2026-12-08） |
-| --- | --- |
-| JavaScript / TypeScript | Node.js 22.23.3 · npm 10.9.9 · TypeScript 5.9.3 |
-| Python / Go / Rust | Python 3.12.3 · Go 1.25.14 · Rust 1.91.1 |
-| Java / C++ / C# | OpenJDK 21.0.13.1 · G++ 13.3 · .NET SDK 10.0.404 |
-| EVM | Solidity 0.8.39 · Foundry 1.10.1 |
-| Solana | Solana CLI 3.1.10 · Anchor 1.1.2 |
-| Move | Sui CLI 1.85.2 · Aptos CLI 9.6.0 |
+| 环境                    | 已验证版本（2026-12-08）                         |
+| :---------------------- | :----------------------------------------------- |
+| JavaScript / TypeScript | Node.js 22.23.3 · npm 10.9.9 · TypeScript 5.9.3  |
+| Python / Go / Rust      | Python 3.12.3 · Go 1.25.14 · Rust 1.91.1         |
+| Java / C++ / C#         | OpenJDK 21.0.13.1 · G++ 13.3 · .NET SDK 10.0.404 |
+| EVM                     | Solidity 0.8.39 · Foundry 1.10.1                 |
+| Solana                  | Solana CLI 3.1.10 · Anchor 1.1.2                 |
+| Move                    | Sui CLI 1.85.2 · Aptos CLI 9.6.0                 |
 
 实测主机为 Apple Silicon Mac，使用 macOS 15.8.3、OrbStack 2.2.5 和 VS Code 1.149。容器运行 Ubuntu 24.04（linux/amd64）。Docker Desktop 的运行时选择逻辑已通过模拟测试，尚未做实机验证。
 

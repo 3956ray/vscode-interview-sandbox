@@ -3,7 +3,7 @@
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 STATE="${XDG_STATE_HOME:-$HOME/Library/Application Support}/interview-sandbox"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.docker/bin:$HOME/.orbstack/bin:/Applications/Docker.app/Contents/Resources/bin:/Applications/OrbStack.app/Contents/MacOS/xbin:$PATH"
-DEV=local/interview-dev:v1
+DEV=local/interview-dev:current
 SCAN=local/interview-scan:v1
 
 fail() { echo "$*" >&2; exit 1; }

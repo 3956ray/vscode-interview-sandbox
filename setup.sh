@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/lib/mac.sh"
+source "$ROOT/lib/profiles.sh"
+if [ "$#" = 1 ] && [ "$1" = --help ]; then profile_usage; exit 0; fi
+select_profile "$@" || { profile_usage >&2; exit 2; }
 [ "$(uname -s)" = Darwin ] || fail "首版安装器支持 macOS。"
 install_app() {
     if command -v brew >/dev/null; then
@@ -45,7 +48,7 @@ if ! select_engine; then
     select_engine || fail "$app 未就绪。完成启动后重新运行 setup.sh。"
 fi
 locate_code || { install_app visual-studio-code https://update.code.visualstudio.com/latest/darwin-universal/stable 'Visual Studio Code'; locate_code; }
-echo "本地 Docker context：$DOCKER_CONTEXT。全套首次预计下载 4–8 GB，建议预留 25–35 GB；缓存可复用。"
+echo "本地 Docker context：$DOCKER_CONTEXT。本次安装：$profile。构建缓存可复用。"
 df -h "$HOME" | tail -1
 prepare_editor
 editor_cli --install-extension ms-vscode-remote.remote-containers
@@ -53,7 +56,11 @@ commit=$("$CODE" --version | awk '/^[0-9a-f]+$/ && length($0)==40 {print; exit}'
 [ -n "$commit" ] || fail "无法识别 VS Code server 版本。"
 build scan "$SCAN"
 docker run --rm --platform linux/amd64 --user 0 -v interview-osv-v1:/db "$SCAN" python3 /opt/scanner/update_db.py
-build ready "$DEV" --build-arg "CODE_COMMIT=$commit"
+profile_image="local/interview-dev:$profile"
+build_profile "$profile_image" "$commit"
+# Verify the runtime before switching profiles. Running it also unpacks lazy image layers.
+docker run --rm --platform linux/amd64 --network none "$profile_image" sh -ec 'git --version && node --version && npm --version && test -w /work && command -v interview'
+docker tag "$profile_image" "$DEV"
 echo "准备耗时 ${SECONDS}s（含下载与缓存）。当前引擎报告的镜像大小："
-docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' --filter "reference=local/interview-*:v1"
-echo "准备完成。运行 ./interview.sh 公司名 [Git地址]"
+docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' --filter "reference=$profile_image" --filter "reference=$SCAN"
+echo "准备完成。运行 ./interview.sh 公司名 [Git地址]。查看可选工具：./setup.sh --help"

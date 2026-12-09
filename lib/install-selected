@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Runs only in the image build, as root for SDKs and as dev for editor extensions.
+set -euo pipefail
+mode=$1
+shift
+selected=" $* "
+has() { [[ "$selected" == *" $1 "* ]]; }
+packages=()
+downloads=()
+extensions=()
+for tool in "$@"; do
+    case "$tool" in
+        typescript) ;;
+        python) packages+=(python3 python3-venv); downloads+=(uv); extensions+=(ms-python.python) ;;
+        java) packages+=(openjdk-21-jdk-headless maven); extensions+=(redhat.java vscjava.vscode-java-debug) ;;
+        cpp) packages+=(build-essential cmake ninja-build gdb); extensions+=(ms-vscode.cpptools ms-vscode.cmake-tools) ;;
+        csharp) packages+=(libicu74 liblttng-ust1t64); extensions+=(ms-dotnettools.csharp) ;;
+        go) extensions+=(golang.go) ;;
+        rust) packages+=(build-essential pkg-config libssl-dev); extensions+=(rust-lang.rust-analyzer) ;;
+        solidity) downloads+=(solc); extensions+=(JuanBlanco.solidity) ;;
+        foundry) packages+=(libudev1); downloads+=(foundry) ;;
+        anchor) packages+=(libudev-dev libclang-dev libusb-1.0-0 libz3-4 libpq5 libsqlite3-0 xz-utils file); downloads+=(solana anchor sbf) ;;
+        sui) downloads+=(sui) ;;
+        aptos) packages+=(libudev1); downloads+=(aptos) ;;
+        *) echo "Unknown tool: $tool" >&2; exit 2 ;;
+    esac
+done
+if has sui || has aptos; then extensions+=(damirka.move-syntax); fi
+if [[ "$mode" == editor ]]; then
+    args=()
+    for extension in "${extensions[@]}"; do args+=(--install-extension "$extension"); done
+    if (( ${#args[@]} )); then
+        "$VSCODE_AGENT_FOLDER/bin/$CODE_COMMIT/bin/code-server" --extensions-dir "$VSCODE_AGENT_FOLDER/extensions" "${args[@]}"
+    fi
+    exit 0
+fi
+[[ "$mode" == system ]]
+if [[ "${VERIFY_ALL:-0}" == 1 ]]; then packages+=(ripgrep jq); fi
+if (( ${#downloads[@]} )); then packages+=(python3 unzip bzip2); fi
+if (( ${#packages[@]} )); then
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
+    rm -rf /var/lib/apt/lists/*
+fi
+if (( ${#downloads[@]} )); then bash /opt/interview/install-tools "${downloads[@]}"; fi
+if has typescript; then npm install -g pnpm@10 yarn@1 typescript@5
+elif has anchor; then npm install -g yarn@1; fi
+if has rust; then chown dev:dev "$RUSTUP_HOME" "$RUSTUP_HOME/toolchains" "$RUSTUP_HOME/settings.toml"; fi
+if has csharp; then ln -s /usr/share/dotnet/dotnet /usr/local/bin/dotnet; fi
+if has anchor; then
+    install -d -o dev -g dev /home/dev/.cache /home/dev/.cache/solana /home/dev/.cache/solana/v1.52 /opt/solana-release/bin/platform-tools-sdk/sbf/dependencies
+    ln -s /opt/platform-tools /home/dev/.cache/solana/v1.52/platform-tools
+fi
+if has foundry; then
+    install -d -o dev -g dev /home/dev/.svm /home/dev/.svm/0.8.39
+    ln -s /usr/local/bin/solc /home/dev/.svm/0.8.39/solc-0.8.39
+fi

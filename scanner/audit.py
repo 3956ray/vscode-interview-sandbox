@@ -80,9 +80,16 @@ def advisories(path, data, report):
                     p = package["package"]
                     for item in package.get("vulnerabilities") or []:
                         ids = [item["id"], *(item.get("aliases") or [])]
-                        kind = "已知恶意包" if any(s.startswith("MAL-") for s in ids) else "已知漏洞"
+                        malware = next((x for x in ids if x.startswith("MAL-")), None)
+                        identifier = malware or item["id"]
+                        key = (bool(malware), identifier)
+                        group = report.setdefault("advisories", {}).setdefault(key, {})
+                        group.setdefault(f"{p['name']}@{p['version']}", set()).add(path)
+                        severity = (item.get("database_specific") or {}).get("severity", "")
+                        if isinstance(severity, str):
+                            report.setdefault("severity", {}).setdefault(key, set()).add(severity.upper())
                         hits.add((p["name"], p["version"]))
-                        report["findings"].append(f"{kind} · {path} · {p['name']}@{p['version']} · {item['id']}")
+            report.setdefault("osv_checked", set()).add(path)
         except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as exc:
             report["gaps"].append(f"{path} · OSV 检查未完成 ({exc})")
     return hits
@@ -139,6 +146,7 @@ def inspect_tarball(pkg, deadline):
 
 def inspect_dependencies(files, report, publish):
     deadline = time.monotonic() + 150
+    verified = {}
     for path, data in files.items():
         if Path(path).name not in LOCKS:
             continue
@@ -172,11 +180,16 @@ def inspect_dependencies(files, report, publish):
                     report["gaps"].append(f"{path} · 超出包内容检查时间预算")
                     break
                 try:
-                    verdict = inspect_tarball(pkg, deadline)
+                    identity = (pkg.get("resolved"), pkg.get("integrity"))
+                    if identity not in verified:
+                        verified[identity] = inspect_tarball(pkg, deadline)
+                    verdict = verified[identity]
                     report["checked_packages"].append(label)
                     if verdict["issues"]:
-                        rules = ", ".join(verdict["rules"])
-                        report["findings"].append(f"复核 · {label} · GuardDog: {rules}")
+                        for rule in verdict["rules"] or ["未提供规则名"]:
+                            section = "capabilities" if rule.startswith("capability-") else "review_rules"
+                            by_package = report.setdefault(section, {}).setdefault(f"{name}@{version}", {})
+                            by_package.setdefault(rule, set()).add(path)
                 except (ValueError, OSError, subprocess.SubprocessError, KeyError, TypeError) as exc:
                     report["gaps"].append(f"{label} · 包内容检查未完成 ({type(exc).__name__}: {exc})")
         except (ValueError, KeyError, TypeError, AttributeError):

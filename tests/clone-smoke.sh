@@ -39,7 +39,7 @@ wait_report() {
     return 1
 }
 result=$(wait_report '已检查包内容 · demo/package-lock.json · is-number@7.0.0')
-[[ "$result" == *'已知漏洞 · demo/package-lock.json · lodash@4.17.11'* ]]
+[[ "$result" == *'lodash@4.17.11 → demo/package-lock.json'* ]]
 [[ "$result" == *'生命周期 postinstall'* ]]
 docker exec "$id-scan" test ! -e /work/demo/SHOULD_NOT_RUN
 "${run[@]}" --rm -i --user 0 --network none -v "$id-work:/work" "$SCAN" sh -se <<'GUEST'

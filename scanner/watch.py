@@ -47,9 +47,19 @@ def commit_at(gfd):
         return ""
 
 
-def snapshot(root, read=False):
+def orphan_empty_lock(data):
+    try:
+        lock = json.loads(data)
+        return (isinstance(lock, dict) and lock.get("lockfileVersion") in (2, 3)
+                and lock.get("packages") == {} and not lock.get("dependencies"))
+    except (ValueError, UnicodeDecodeError):
+        return False
+
+
+def snapshot(root, read=False, ignored=None):
     signature = hashlib.sha256()
     files, gaps, repos = {}, [], []
+    roots = set()
     total = entries = 0
     def error(exc):
         gaps.append(f"无法读取 {getattr(exc, 'filename', '')}")
@@ -61,6 +71,7 @@ def snapshot(root, read=False):
             break
         if ".git" in dirs or ".git" in names:
             repos.append(str(rel))
+            roots.add(rel)
         dirs[:] = sorted(d for d in dirs if d not in SKIP and d != ".git")
         for name in sorted(names):
             path = str(rel / name)
@@ -77,7 +88,14 @@ def snapshot(root, read=False):
                     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
                     with os.fdopen(fd, "rb") as f:
                         if stat.S_ISREG(os.fstat(f.fileno()).st_mode):
-                            files[path] = f.read(meta.st_size)
+                            data = f.read(meta.st_size)
+                            if (name in {"package-lock.json", "npm-shrinkwrap.json"}
+                                    and "package.json" not in names and rel not in roots
+                                    and not roots.intersection(rel.parents) and orphan_empty_lock(data)):
+                                if ignored is not None:
+                                    ignored.append(path)
+                            else:
+                                files[path] = data
                         else:
                             gaps.append(f"{path} · 扫描时文件已替换")
             except OSError as exc:
@@ -110,21 +128,84 @@ def safe(text):
     return "".join(c if c.isprintable() else "?" for c in str(text))[:600]
 
 
-def write(report, phase):
-    issues = list(dict.fromkeys(map(safe, report["findings"])))
-    gaps = list(dict.fromkeys(map(safe, report["gaps"])))
-    title = phase or ("发现风险" if issues else "检查不完整" if gaps else "未发现已知风险")
-    if issues and gaps and not phase:
-        title += " · 检查不完整"
-    lines = [title, f"仓库：{', '.join(map(safe, report['repos'])) or '等待 git clone'}",
+def render(report, phase=""):
+    advisories = report.get("advisories", {})
+    severity = report.get("severity", {})
+    malware = {pkg for (mal, _), packages in advisories.items() if mal for pkg in packages}
+    vulns = sum(not mal for mal, _ in advisories)
+    issues = sorted(set(report["findings"]), key=lambda x: (not x.startswith("高风险"), x))
+    gaps = sorted(set(report["gaps"]))
+    review = report.get("review_rules", {})
+    positive = bool(advisories or issues or review)
+    if phase:
+        title = phase
+    else:
+        title = "发现风险" if positive else "检查不完整" if gaps else "未发现已知风险"
+        if positive and gaps:
+            title += " · 检查不完整"
+        checked = report.get("osv_checked")
+        result = f"{len(malware)} 个包版本" if malware else "未命中（已查范围）" if checked else "未评估"
+        title += f" · 已知恶意包：{result} · 漏洞公告：{vulns}"
+    lines = [title, "仓库：" + (", ".join(map(safe, report["repos"])) or "等待 git clone"),
              f"扫描版本：{report['revision'][:12]} · {time.strftime('%Y-%m-%d %H:%M:%S %Z')}"]
+    priorities = ["CRITICAL", "HIGH", "MODERATE", "MEDIUM", "LOW"]
+    def ranking(key):
+        levels = severity.get(key, ())
+        return next((i for i, level in enumerate(priorities) if level in levels), len(priorities))
+    ordered = sorted(advisories, key=lambda k: (not k[0], ranking(k), k[1]))
+    def advisory_line(key):
+        mal, identifier = key
+        rank = ranking(key)
+        level = priorities[rank] if rank < len(priorities) else "未标级"
+        return f"{'已知恶意包' if mal else '已知漏洞'} · {safe(identifier)} · {level} · " + ", ".join(map(safe, sorted(advisories[key])))
+    high = [x for x in issues if x.startswith("高风险")]
+    if positive:
+        lines += ["", "先看这些（最多三项）"]
+        top = [advisory_line(k) for k in ordered if k[0]] + list(map(safe, high))
+        by_package = {}
+        for key in ordered:
+            if not key[0]:
+                for pkg in advisories[key]:
+                    by_package.setdefault(pkg, []).append(key)
+        def priority(pkg):
+            keys = by_package[pkg]
+            return ranking(keys[0]), -len(keys), pkg
+        for pkg in sorted(by_package, key=priority):
+            keys = by_package[pkg]
+            rank = ranking(keys[0])
+            level = priorities[rank] if rank < len(priorities) else "未标级"
+            top.append(f"已知漏洞 · {safe(pkg)} · {len(keys)} 条公告 · 最高级别 {level}")
+        top.extend("复核 · " + safe(pkg) + " · GuardDog 行为规则" for pkg in sorted(review))
+        top.extend(safe(x) for x in issues if x not in high)
+        lines.extend(top[:3])
+    if ordered:
+        lines += ["", "公告详情（同一公告合并，保留版本和锁文件）"]
+        for key in ordered:
+            lines.append(advisory_line(key))
+            for pkg, paths in sorted(advisories[key].items()):
+                lines.append("  " + safe(pkg) + " → " + ", ".join(map(safe, sorted(paths))))
+    if issues:
+        lines += ["", "仓库脚本复核", *map(safe, issues)]
+    for section, label in [("review_rules", "包行为需复核（静态规则命中）"),
+                           ("capabilities", "能力提示（仅说明代码具有相应能力）")]:
+        groups = report.get(section, {})
+        if groups:
+            lines += ["", label]
+            for pkg, rules in sorted(groups.items()):
+                paths = set().union(*rules.values())
+                lines.append(safe(pkg) + " · " + ", ".join(map(safe, sorted(rules))) +
+                             " · " + ", ".join(map(safe, sorted(paths))))
+    lines += ["", f"覆盖：OSV 已检查 {len(report.get('osv_checked', ()))} 个锁文件"]
     if "database_age_days" in report:
         lines.append(f"OSV 库龄：{report['database_age_days']} 天")
-    lines.extend(issues + ["未覆盖 · " + x for x in gaps])
-    lines.extend("已检查包内容 · " + safe(x) for x in report["checked_packages"])
-    lines.append("npm 可使用 npm ci --ignore-scripts。手动运行项目命令仍会执行仓库代码。")
-    lines.append("范围：仓库脚本静态规则、npm 生态锁文件公告、选中公共 npm 包的内容。")
-    data = "\n".join(lines) + "\n"
+    lines.extend("未覆盖 · " + safe(x) for x in gaps)
+    lines.extend("范围外 · " + safe(x) + " · 仓库外的空锁文件" for x in report.get("ignored", []))
+    lines.extend("已检查包内容 · " + safe(x) for x in sorted(set(report["checked_packages"])))
+    return "\n".join(lines) + "\n"
+
+
+def write(report, phase):
+    data = render(report, phase)
     tmp = REPORTS / "status.tmp"
     tmp.write_text(data)
     tmp.replace(REPORTS / "status.txt")
@@ -140,8 +221,9 @@ def main():
                 write(dict(revision=revision, repos=repos, findings=[], gaps=gaps, checked_packages=[]),
                       "等待检出稳定，准备扫描" if repos else "等待 git clone")
             elif revision != seen and (repos or gaps):
-                revision, files, gaps, repos = snapshot(WORK, read=True)
-                report = dict(revision=revision, repos=repos, findings=[], gaps=gaps, checked_packages=[])
+                ignored = []
+                revision, files, gaps, repos = snapshot(WORK, read=True, ignored=ignored)
+                report = dict(revision=revision, repos=repos, findings=[], gaps=gaps, checked_packages=[], ignored=ignored)
                 def publish(phase):
                     write(report, phase)
                 findings(files, report)

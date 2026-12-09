@@ -5,6 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY lib/releases.json lib/install-tools /opt/interview/
 
 FROM common AS scan
+LABEL interview.report.format="2"
 RUN apt-get update && apt-get install -y --no-install-recommends python3-venv && rm -rf /var/lib/apt/lists/* && python3 -m venv /opt/scan && /opt/scan/bin/pip install --no-cache-dir guarddog==3.2.0
 RUN bash /opt/interview/install-tools osv
 ENV PATH="/opt/scan/bin:${PATH}" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1

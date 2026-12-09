@@ -28,6 +28,16 @@ ensure_container "$name" --init --mount "type=volume,src=$name-work,dst=/work" \
 ensure_container "$name-packages" --init --restart unless-stopped --network none --read-only --memory 1g --cpus 1 \
     --tmpfs /tmp:rw,nosuid,nodev,size=256m,mode=1777 -e HOME=/tmp -e GUARDDOG_MAX_UNCOMPRESSED_SIZE=100000000 \
     -e GUARDDOG_MAX_FILE_COUNT=5000 -v "$name-inbox:/inbox:ro" -v "$name-answers:/answers" "$SCAN" python3 /opt/scanner/worker.py
+# Scanner state lives on named volumes. Refresh only our disposable reporter.
+old_scan=$(docker container inspect -f '{{.Id}}' "$name-scan" 2>/dev/null || true)
+if [ -n "$old_scan" ]; then
+    owner=$(docker inspect -f '{{index .Config.Labels "interview.company.id"}}' "$old_scan")
+    old_format=$(docker inspect -f '{{index .Config.Labels "interview.report.format"}}' "$old_scan")
+    new_format=$(docker image inspect -f '{{index .Config.Labels "interview.report.format"}}' "$SCAN")
+    if [ "$owner" = "$id" ] && [ "$old_format" != "$new_format" ]; then
+        docker rm -f "$old_scan" >/dev/null || ! docker container inspect "$old_scan" >/dev/null 2>&1
+    fi
+fi
 ensure_container "$name-scan" --init --restart unless-stopped --read-only --memory 2g --cpus 2 \
     --tmpfs /tmp:rw,nosuid,nodev,size=384m,mode=1777 -e HOME=/tmp -e OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY=/db \
     -e GUARDDOG_MAX_UNCOMPRESSED_SIZE=100000000 -e GUARDDOG_MAX_FILE_COUNT=5000 \
